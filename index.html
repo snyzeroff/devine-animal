@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devine mon animal 🐾</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root { --bg:#fbf6ee; --card:#fff; --ink:#2b2620; --muted:#7a7066; --accent:#e0703a; --accent2:#3f8f6b; --line:#eadfce; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:28px 24px; width:100%; max-width:440px; box-shadow:0 10px 30px rgba(80,50,20,.08); text-align:center; }
+  h1 { margin:0 0 4px; font-size:1.7rem; }
+  .sub { color:var(--muted); margin:0 0 22px; }
+  .hidden { display:none !important; }
+  input { width:100%; font-size:1.1rem; padding:12px 14px; border:2px solid var(--line); border-radius:12px; outline:none; margin-bottom:12px; text-align:center; }
+  input:focus { border-color:var(--accent); }
+  button { width:100%; font-size:1.05rem; font-weight:600; padding:13px; border:none; border-radius:12px; cursor:pointer; background:var(--accent); color:#fff; margin-bottom:10px; transition:transform .05s, opacity .2s; }
+  button:active { transform:scale(.98); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.secondary { background:#f1e8db; color:var(--ink); }
+  button.green { background:var(--accent2); }
+  .or { color:var(--muted); margin:10px 0 14px; font-size:.9rem; }
+  .code { font-size:2.2rem; font-weight:800; letter-spacing:.25em; background:#f6ede1; border-radius:14px; padding:14px; margin:10px 0 12px; user-select:all; }
+  .status { margin-top:14px; color:var(--muted); font-size:.95rem; min-height:1.3em; }
+  .players { display:flex; gap:10px; margin:16px 0; }
+  .p { flex:1; border:1px solid var(--line); border-radius:14px; padding:10px; }
+  .p .n { font-weight:700; }
+  .p .s { font-size:.85rem; color:var(--muted); margin-top:4px; }
+  .p .s.ok { color:var(--accent2); font-weight:600; }
+  .secret { background:#2b2620; color:#2b2620; border-radius:12px; padding:14px; font-size:1.3rem; font-weight:700; cursor:pointer; user-select:none; margin:8px 0 16px; transition:color .15s; }
+  .secret.show { color:#fff; }
+  .hint { font-size:.85rem; color:var(--muted); margin:-8px 0 16px; }
+  .big { font-size:3rem; margin:6px 0; }
+  .reveal { display:flex; gap:10px; margin:18px 0; }
+  .reveal .p { padding:16px 8px; animation:pop .5s ease both; }
+  .reveal .p:nth-child(2) { animation-delay:.25s; }
+  .reveal .a { font-size:1.5rem; font-weight:800; color:var(--accent); margin-top:6px; word-break:break-word; }
+  @keyframes pop { from { transform:scale(.8) rotate(-4deg); opacity:0 } to { transform:none; opacity:1 } }
+  .err { color:#c0392b; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🐾 Devine mon animal</h1>
+  <p class="sub">Jeu à 2 en ligne — les questions se posent à l'oral</p>
+
+  <!-- Accueil -->
+  <section id="home">
+    <input id="name" placeholder="Ton prénom" maxlength="20">
+    <button id="createBtn">Créer une partie</button>
+    <div class="or">— ou —</div>
+    <input id="joinCode" placeholder="Code de la partie" maxlength="6" style="text-transform:uppercase">
+    <button id="joinBtn" class="secondary">Rejoindre</button>
+  </section>
+
+  <!-- Attente de l'adversaire -->
+  <section id="wait" class="hidden">
+    <p>Donne ce code à l'autre joueur :</p>
+    <div class="code" id="codeShow"></div>
+    <button id="copyLink" class="secondary">Copier le lien d'invitation</button>
+  </section>
+
+  <!-- Choix de l'animal -->
+  <section id="choose" class="hidden">
+    <div class="big">🤫</div>
+    <p>Écris l'animal auquel tu penses.<br>L'autre ne le verra qu'à la fin.</p>
+    <input id="animal" placeholder="Ton animal secret" maxlength="40" autocomplete="off">
+    <button id="lockBtn">Valider mon animal</button>
+  </section>
+
+  <!-- Partie -->
+  <section id="play" class="hidden">
+    <p><b>C'est parti !</b> Posez-vous des questions à l'oral.<br>Le premier qui devine l'animal de l'autre a gagné.</p>
+    <div class="secret" id="mySecret"></div>
+    <p class="hint">Touche (ou survole) le bloc noir pour revoir ton animal</p>
+    <button id="doneBtn" class="green">Fini !</button>
+  </section>
+
+  <!-- Révélation -->
+  <section id="end" class="hidden">
+    <div class="big">🎉</div>
+    <p><b>Révélation !</b></p>
+    <div class="reveal">
+      <div class="p"><div class="n" id="revMeName"></div><div class="a" id="revMe"></div></div>
+      <div class="p"><div class="n" id="revThemName"></div><div class="a" id="revThem"></div></div>
+    </div>
+    <button id="againBtn">Rejouer</button>
+  </section>
+
+  <div class="players hidden" id="players">
+    <div class="p"><div class="n" id="meName">Moi</div><div class="s" id="meState"></div></div>
+    <div class="p"><div class="n" id="themName">…</div><div class="s" id="themState"></div></div>
+  </div>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+const PREFIX = "devine-animal-v1-";
+const $ = id => document.getElementById(id);
+const sections = ["home","wait","choose","play","end"];
+function show(id){ sections.forEach(s => $(s).classList.toggle("hidden", s !== id)); }
+function status(t, err){ $("status").textContent = t || ""; $("status").classList.toggle("err", !!err); }
+
+let peer = null, conn = null;
+let me = {}, them = {};
+function resetRound(){
+  me = { name: me.name, ready:false, done:false, animal:"", sentReveal:false };
+  them = { name: them.name, ready:false, done:false, animal:"" };
+  $("animal").value = "";
+  $("lockBtn").disabled = false; $("animal").disabled = false;
+  $("doneBtn").disabled = false; $("doneBtn").textContent = "Fini !";
+}
+me.name = localStorage.getItem("devine-name") || "";
+$("name").value = me.name;
+
+const params = new URLSearchParams(location.search);
+if (params.get("partie")) $("joinCode").value = params.get("partie").toUpperCase();
+
+function getName(){
+  const n = $("name").value.trim();
+  if (!n) { status("Écris ton prénom d'abord 🙂", true); $("name").focus(); return null; }
+  localStorage.setItem("devine-name", n);
+  return n;
+}
+function randomCode(){
+  const c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = "";
+  for (let i=0;i<5;i++) s += c[Math.floor(Math.random()*c.length)];
+  return s;
+}
+
+// ---- Créer ----
+$("createBtn").onclick = () => {
+  const n = getName(); if (!n) return;
+  me.name = n;
+  const code = randomCode();
+  status("Création de la partie…");
+  peer = new Peer(PREFIX + code, window.PEER_OPTS);
+  peer.on("open", () => {
+    $("codeShow").textContent = code;
+    show("wait"); status("En attente de l'autre joueur…");
+    $("copyLink").onclick = () => {
+      const url = location.origin + location.pathname + "?partie=" + code;
+      navigator.clipboard.writeText(url).then(() => status("Lien copié ! Envoie-le à l'autre joueur.")).catch(() => prompt("Copie ce lien :", url));
+    };
+  });
+  peer.on("connection", c => {
+    if (conn && conn.open) { c.on("open", () => { c.send({type:"full"}); setTimeout(()=>c.close(),300); }); return; }
+    setupConn(c);
+  });
+  peer.on("error", e => {
+    if (e.type === "unavailable-id") { peer.destroy(); $("createBtn").click(); return; }
+    status("Erreur : " + e.type, true);
+  });
+};
+
+// ---- Rejoindre ----
+$("joinBtn").onclick = () => {
+  const n = getName(); if (!n) return;
+  me.name = n;
+  const code = $("joinCode").value.trim().toUpperCase();
+  if (code.length < 5) { status("Entre le code de la partie", true); return; }
+  status("Connexion…");
+  peer = new Peer(window.PEER_OPTS);
+  peer.on("open", () => setupConn(peer.connect(PREFIX + code, { reliable:true })));
+  peer.on("error", e => {
+    if (e.type === "peer-unavailable") status("Partie introuvable. Vérifie le code.", true);
+    else status("Erreur : " + e.type, true);
+  });
+};
+
+function setupConn(c){
+  conn = c;
+  conn.on("open", () => {
+    resetRound();
+    send({type:"hello", name: me.name});
+  });
+  conn.on("data", onData);
+  conn.on("close", () => { status("L'autre joueur s'est déconnecté 😕", true); });
+}
+function send(m){ if (conn && conn.open) conn.send(m); }
+
+function onData(m){
+  switch (m.type) {
+    case "full": status("Cette partie est déjà complète.", true); break;
+    case "hello":
+      them.name = m.name || "Adversaire";
+      status(""); show("choose"); $("animal").focus(); break;
+    case "ready": them.ready = true; break;
+    case "done": them.done = true; break;
+    case "reveal": them.animal = m.animal; break;
+    case "reset": resetRound(); show("choose"); break;
+  }
+  update();
+}
+
+// ---- Choisir l'animal ----
+$("animal").addEventListener("keydown", e => { if (e.key === "Enter") $("lockBtn").click(); });
+$("lockBtn").onclick = () => {
+  const a = $("animal").value.trim();
+  if (!a) { status("Écris un animal 🙂", true); return; }
+  status("");
+  me.animal = a; me.ready = true;
+  $("lockBtn").disabled = true; $("animal").disabled = true;
+  $("mySecret").textContent = a;
+  send({type:"ready"});   // on n'envoie PAS l'animal : il reste secret jusqu'à la fin
+  update();
+};
+
+// ---- Fini ----
+$("doneBtn").onclick = () => {
+  me.done = true;
+  $("doneBtn").disabled = true; $("doneBtn").textContent = "En attente de l'autre…";
+  send({type:"done"});
+  update();
+};
+
+$("againBtn").onclick = () => { send({type:"reset"}); resetRound(); show("choose"); update(); };
+
+const sec = $("mySecret");
+sec.onclick = () => sec.classList.toggle("show");
+sec.onmouseenter = () => sec.classList.add("show");
+sec.onmouseleave = () => sec.classList.remove("show");
+
+function update(){
+  if (!them.name) return;
+  $("players").classList.remove("hidden");
+  $("meName").textContent = me.name + " (toi)";
+  $("themName").textContent = them.name;
+
+  const label = p => p.done ? "✅ a fini" : p.ready ? "🔒 animal choisi" : "✏️ choisit…";
+  $("meState").textContent = label(me);   $("meState").classList.toggle("ok", !!me.ready);
+  $("themState").textContent = label(them); $("themState").classList.toggle("ok", !!them.ready);
+
+  const cur = sections.find(s => !$(s).classList.contains("hidden"));
+  if (me.ready && them.ready && cur === "choose") show("play");
+
+  // Les deux ont appuyé sur Fini → chacun envoie enfin son animal
+  if (me.done && them.done && !me.sentReveal) { me.sentReveal = true; send({type:"reveal", animal: me.animal}); }
+  if (me.done && them.done && them.animal) {
+    $("revMeName").textContent = me.name; $("revMe").textContent = me.animal;
+    $("revThemName").textContent = them.name; $("revThem").textContent = them.animal;
+    if (cur !== "end") show("end");
+  }
+}
+</script>
+</body>
+</html>
